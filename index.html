@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Estudio de Espirógrafo</title>
+<style>
+  :root {
+    --bg: #0f1020;
+    --panel: #1a1b3a;
+    --accent: #7c5cff;
+    --text: #e8e8ff;
+    --muted: #9a9ac0;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px;
+    gap: 16px;
+  }
+  h1 {
+    font-size: 1.4rem;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    background: linear-gradient(90deg, #7c5cff, #ff5c9c, #5cffd6);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .stage {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    justify-content: center;
+    align-items: flex-start;
+    width: 100%;
+    max-width: 980px;
+  }
+  .canvas-wrap {
+    position: relative;
+    background: #060612;
+    border-radius: 16px;
+    box-shadow: 0 8px 40px rgba(124, 92, 255, 0.25);
+    overflow: hidden;
+    touch-action: none;
+  }
+  canvas { display: block; cursor: crosshair; }
+  .hint {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    font-size: 0.95rem;
+    pointer-events: none;
+    text-align: center;
+    padding: 20px;
+    transition: opacity 0.4s;
+  }
+  .panel {
+    background: var(--panel);
+    border-radius: 16px;
+    padding: 18px;
+    width: 260px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .control label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.82rem;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  .control label span { color: var(--text); font-variant-numeric: tabular-nums; }
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent);
+  }
+  .palette { display: flex; gap: 8px; flex-wrap: wrap; }
+  .swatch {
+    width: 30px; height: 30px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    cursor: pointer;
+    transition: transform 0.15s;
+  }
+  .swatch:hover { transform: scale(1.15); }
+  .swatch.active { border-color: #fff; transform: scale(1.15); }
+  .toggle-row { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; color: var(--muted); }
+  .buttons { display: flex; gap: 8px; }
+  button {
+    flex: 1;
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 10px;
+    padding: 10px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: filter 0.15s;
+  }
+  button.ghost { background: #2a2b55; }
+  button:hover { filter: brightness(1.15); }
+  .footer { color: var(--muted); font-size: 0.75rem; text-align: center; }
+</style>
+</head>
+<body>
+  <h1>✦ Estudio de Espirógrafo ✦</h1>
+  <div class="stage">
+    <div class="canvas-wrap" id="canvasWrap">
+      <canvas id="canvas" width="560" height="560"></canvas>
+      <div class="hint" id="hint">Mueve el mouse (o el dedo) sobre el lienzo<br>para trazar patrones</div>
+    </div>
+
+    <div class="panel">
+      <div class="control">
+        <label>Brazos <span id="armsVal">3</span></label>
+        <input type="range" id="arms" min="2" max="8" value="3">
+      </div>
+      <div class="control">
+        <label>Tamaño <span id="sizeVal">80</span></label>
+        <input type="range" id="size" min="10" max="200" value="80">
+      </div>
+      <div class="control">
+        <label>Giro <span id="spinVal">6</span></label>
+        <input type="range" id="spin" min="1" max="20" value="6">
+      </div>
+      <div class="control">
+        <label>Grosor <span id="thickVal">1.5</span></label>
+        <input type="range" id="thick" min="0.5" max="6" step="0.5" value="1.5">
+      </div>
+
+      <div class="control">
+        <label>Color</label>
+        <div class="palette" id="palette"></div>
+      </div>
+
+      <label class="toggle-row">
+        <input type="checkbox" id="rainbow"> Arcoíris automático
+      </label>
+      <label class="toggle-row">
+        <input type="checkbox" id="mirror" checked> Simetría reflejada
+      </label>
+
+      <div class="buttons">
+        <button class="ghost" id="clearBtn">Limpiar</button>
+        <button id="saveBtn">Descargar</button>
+      </div>
+    </div>
+  </div>
+  <div class="footer">Hecho con ♥ — todo funciona sin conexión</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const hint = document.getElementById('hint');
+
+// Fondo negro persistente
+function paintBg() {
+  ctx.fillStyle = '#060612';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+}
+paintBg();
+
+const state = {
+  arms: 3, size: 80, spin: 6, thick: 1.5,
+  color: '#7c5cff', rainbow: false, mirror: true, hue: 0
+};
+
+// --- Controles deslizantes ---
+const bind = (id, key, valId, parse = parseFloat) => {
+  const el = document.getElementById(id);
+  const val = document.getElementById(valId);
+  const update = () => { state[key] = parse(el.value); if (val) val.textContent = el.value; };
+  el.addEventListener('input', update);
+  update();
+};
+bind('arms', 'arms', 'armsVal', parseInt);
+bind('size', 'size', 'sizeVal', parseInt);
+bind('spin', 'spin', 'spinVal', parseInt);
+bind('thick', 'thick', 'thickVal');
+
+// --- Paleta ---
+const colors = ['#7c5cff','#ff5c9c','#5cffd6','#ffd15c','#5ca8ff','#ff7a5c','#ffffff'];
+const palette = document.getElementById('palette');
+colors.forEach((c, i) => {
+  const sw = document.createElement('div');
+  sw.className = 'swatch' + (i === 0 ? ' active' : '');
+  sw.style.background = c;
+  sw.addEventListener('click', () => {
+    document.querySelectorAll('.swatch').forEach(s => s.classList.remove('active'));
+    sw.classList.add('active');
+    state.color = c;
+    document.getElementById('rainbow').checked = false;
+    state.rainbow = false;
+  });
+  palette.appendChild(sw);
+});
+
+document.getElementById('rainbow').addEventListener('change', e => state.rainbow = e.target.checked);
+document.getElementById('mirror').addEventListener('change', e => state.mirror = e.target.checked);
+
+// --- Dibujo ---
+let last = null;
+
+function drawArm(cx, cy, angleBase) {
+  const strokeColor = state.rainbow
+    ? `hsl(${state.hue % 360}, 90%, 65%)`
+    : state.color;
+  ctx.strokeStyle = strokeColor;
+  ctx.lineWidth = state.thick;
+  ctx.lineCap = 'round';
+
+  for (let a = 0; a < state.arms; a++) {
+    const angle = angleBase + (a / state.arms) * Math.PI * 2;
+    const wobble = Math.sin(state.hue * 0.05 * state.spin + a) * state.size;
+    const x = cx + Math.cos(angle) * wobble;
+    const y = cy + Math.sin(angle) * wobble;
+    ctx.beginPath();
+    ctx.arc(x, y, state.thick, 0, Math.PI * 2);
+    ctx.fillStyle = strokeColor;
+    ctx.fill();
+  }
+}
+
+function pointerPos(e) {
+  const r = canvas.getBoundingClientRect();
+  const src = e.touches ? e.touches[0] : e;
+  return {
+    x: (src.clientX - r.left) * (canvas.width / r.width),
+    y: (src.clientY - r.top) * (canvas.height / r.height)
+  };
+}
+
+function draw(e) {
+  const p = pointerPos(e);
+  hint.style.opacity = 0;
+  state.hue += 4;
+
+  const cx = canvas.width / 2, cy = canvas.height / 2;
+  const angleBase = Math.atan2(p.y - cy, p.x - cx) * state.spin;
+
+  drawArm(p.x, p.y, angleBase);
+  if (state.mirror) {
+    drawArm(canvas.width - p.x, p.y, -angleBase);
+    drawArm(p.x, canvas.height - p.y, -angleBase);
+    drawArm(canvas.width - p.x, canvas.height - p.y, angleBase);
+  }
+  last = p;
+}
+
+let drawing = false;
+const start = e => { drawing = true; draw(e); e.preventDefault(); };
+const move  = e => { if (drawing) { draw(e); e.preventDefault(); } };
+const end   = () => { drawing = false; last = null; };
+
+canvas.addEventListener('mousedown', start);
+canvas.addEventListener('mousemove', move);
+window.addEventListener('mouseup', end);
+canvas.addEventListener('touchstart', start, {passive:false});
+canvas.addEventListener('touchmove', move, {passive:false});
+canvas.addEventListener('touchend', end);
+
+// También dibuja al pasar el mouse sin presionar, para que sea inmediato
+canvas.addEventListener('mousemove', e => { if (!drawing) { state.hue += 2; draw(e); } });
+
+// --- Botones ---
+document.getElementById('clearBtn').addEventListener('click', () => {
+  paintBg();
+  hint.style.opacity = 1;
+});
+document.getElementById('saveBtn').addEventListener('click', () => {
+  const link = document.createElement('a');
+  link.download = 'espirografo.png';
+  link.href = canvas.toDataURL('image/png');
+  link.click();
+});
+</script>
+</body>
+</html>
